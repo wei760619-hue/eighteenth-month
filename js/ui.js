@@ -3,13 +3,22 @@ const $ = q => document.querySelector(q), app = $('#app'), dlg = $('#dlg');
 const E = Engine, C = Chat, L5 = Life, KEY = 'lovesgame.v1';
 const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const img = (id, k) => `assets/chars/${id}_${k}.webp`;
-const bg = (n, small) => `background-image:url("assets/scenes/${n}${small ? '_s' : ''}.webp")`;
+const bg = (n, small) => `background-image:url("assets/scenes/${n}${small ? '_s' : ''}.webp")${small ? '' : `,url("assets/scenes/${n}_s.webp")`}`; // 大圖還沒到，先看小圖
 const EXS = { calm: '平靜', smile: '微笑', laugh: '開懷', shy: '害羞', sad: '難過', angry: '生氣', surprised: '驚訝' }, EXK = Object.keys(EXS);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // ── 會動的人物 ──（js/live.js）無法使用 WebGL 時改用靜態立繪
 const PIC = { laugh: 'smile', shy: 'smile', angry: 'sad', surprised: 'calm' };
 const near = (a, k, v) => a[k] += (v - a[k]) * .045; // 鏡頭緩緩移動
+// 會動的人物約 1 MB，網路慢時要等很久：先放同一個位置、同一個姿勢的靜態圖（tools/still.js），載入後淡出。回傳淡出的函式
+const STILL = { x: 490, y: 330, d: 150 }; // 圖裡眼睛的位置、眼到嘴的距離
+function still(host, A, o, pic = '') {
+  const L = A.filter(a => !Live.people[a.id]).sort((a, b) => a.z - b.z).map(a => { const n = new Image(); n.className = 'still'; n.alt = ''; n.fetchPriority = 'high'; n.src = `assets/still/${a.id}${pic}.webp`; n.style.filter = `brightness(${(a.dim * (pic ? 1 : Live.bright(o.bg))).toFixed(2)})`; n.onload = () => n.classList.add('in'); host.append(n); return [a, n]; });
+  if (!L.length) return () => {};
+  const put = () => { if (!host.isConnected || !L.some(([, n]) => n.isConnected)) return; const w = host.clientWidth, h = host.clientHeight; if (w) for (const [a, n] of L) { const f = o.frame(w, h, a), s = f.d / STILL.d; n.style.transform = `translate(${f.x - STILL.x * s * (f.flip || 1)}px,${f.y - STILL.y * s}px) scale(${s * (f.flip || 1)},${s})`; } requestAnimationFrame(put); };
+  requestAnimationFrame(put);
+  return () => setTimeout(() => L.forEach(([, n]) => { n.classList.add('out'); setTimeout(() => n.remove(), 500); }), 650);
+}
 function people(host, bgName, list, frame, opt = {}) {
   const A = list.map(([id, ex, o]) => new Live.Actor(id, ex, o));
   const o = { bg: bgName, actors: A, frame, ...opt }; let left = 4;
@@ -18,8 +27,9 @@ function people(host, bgName, list, frame, opt = {}) {
       A.forEach(a => { const n = new Image(), put = x => { a.want = x; n.src = img(a.id, PIC[x] || x); n.alt = `${E.char(a.id).name}，${EXS[x]}`; }; put(a.want); a.set = put; a.talk = v => { Live.Actor.prototype.talk.call(a, v); n.classList.toggle('talk', v); }; a.talk(a.talking); host.append(n); }); }
     if (left-- > 0) setTimeout(() => { if (host.isConnected) Live.show(host, o).then(back, o.fail); }, 3000);
   };
+  const go = still(host, A, o, opt.pic);
   const back = () => { if (!host.classList.contains('flat')) return; host.classList.remove('flat'); host.querySelectorAll('img').forEach(n => n.remove()); A.forEach(a => { delete a.set; delete a.talk; }); };
-  Live.show(host, o).catch(o.fail);
+  Live.show(host, o).then(go, o.fail);
   return A;
 }
 
@@ -44,19 +54,19 @@ dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[
 const screen = html => { if (dlg.open) dlg.close(); app.innerHTML = html; scrollTo(0, 0); };
 
 // ── 標題 ──
+const vet = () => !!(db.tip || db.ends.length); // 玩過的人：封面、設定與第一個月都照完整的來
 function title() {
   Sound.stop(); Sound.music('theme');
   screen(`<section class="title"><div class="bg" style='${bg('city')}'></div>
     <div class="stage"></div><div class="veil"></div>
-    <div class="copy"><h1>第十八個月</h1><p>你有十八個月。工作、旅行、赴約，然後在每一次開口之前，想清楚要說什麼。</p>
-    <div class="row">${S ? '<button class="btn" id="cont">繼續遊戲</button>' : ''}<button class="btn ${S ? 'alt' : ''}" id="new">開始新故事</button><button class="btn line" id="alb">回憶相簿</button><button class="btn line" id="cdx">圖鑑</button><button class="btn line" id="snd">聲音</button></div></div></section>`);
-  $('#snd').onclick = soundBox;
+    <div class="copy"><h1>第十八個月</h1><p class="hook">十八個月後，誰會留在你身邊？</p><p class="tag">戀愛養成遊戲・${CHARS.length} 位角色・${PLOTS.length} 段劇情・免下載</p>
+    <div class="row">${S ? '<button class="btn" id="cont">繼續遊戲</button>' : ''}<button class="btn ${S ? 'alt' : ''}" id="new">${S || vet() ? '開始新故事' : '開始'}</button>${S || vet() ? '<button class="btn line" id="alb">回憶相簿</button><button class="btn line" id="cdx">圖鑑</button><button class="btn line" id="snd">聲音</button>' : ''}</div></div></section>`);
   people($('.stage'), 'city', [['f1', 'smile', { z: 1 }], ['m3', 'smile', { z: .9, blur: .8, dim: .72 }]], (w, h, a) => {
     const tall = w < 900, d = tall ? Math.min(h * .105, w * .21) : h * .148;
     return a.z === 1 ? { x: w * (tall ? .4 : .66), y: h * (tall ? .24 : .33), d } : { x: w * (tall ? .78 : .87), y: h * (tall ? .2 : .29), d: d * .93, flip: -1 };
-  });
+  }, { pic: '_t' });
   if (S) $('#cont').onclick = hub;
-  $('#cdx').onclick = () => codex(title); $('#alb').onclick = () => album(title);
+  if ($('#cdx')) { $('#cdx').onclick = () => codex(title); $('#alb').onclick = () => album(title); $('#snd').onclick = soundBox; }
   $('#new').onclick = () => {
     if (!S) return create();
     modal('<div class="in"><h2>放棄目前的進度？</h2><p>進行中的故事會被新的取代，回憶相簿與結局紀錄會保留。</p><div class="row"><button class="btn" id="yes">開始新故事</button><button class="btn line" data-close>返回</button></div></div>');
@@ -69,16 +79,17 @@ function create() {
   const d = db.draft || { g: 'f', age: 30, sign: '牡羊座', pers: 'gentle', job: 4, mar: 'single', kid: '0', spouse: '', name: '', kidName: '' };
   const radio = (name, L, w) => `<div class="opts" style="--w:${w}px">${L.map(([v, b, s]) => `<label><input type="radio" name="${name}" value="${v}" ${String(d[name]) === String(v) ? 'checked' : ''}><b>${b}</b>${s ? `<small>${s}</small>` : ''}</label>`).join('')}</div>`;
   screen(`<section class="make"><header><h1>你是誰？</h1><button class="btn line" id="back">返回</button></header><form id="f">
-  <div class="two"><fieldset><legend><label for="name">名字</label></legend><input type="text" id="name" name="name" maxlength="8" placeholder="別人怎麼叫你" value="${esc(d.name)}" autocomplete="off"></fieldset>
-  <fieldset><legend>性別 <small>將與異性相遇</small></legend>${radio('g', [['f', '女性'], ['m', '男性']], 110)}</fieldset></div>
+  <div class="two"><fieldset><legend><label for="name">名字</label></legend><input type="text" id="name" name="name" maxlength="8" placeholder="別人怎麼叫你（可以不填）" value="${esc(d.name)}" autocomplete="off"></fieldset>
+  <fieldset><legend>你是 <small>會遇見異性</small></legend>${radio('g', [['f', '女性'], ['m', '男性']], 110)}</fieldset></div>
+  <fieldset><legend>個性 <small>選項的語氣符合你的個性，好感會多一點</small></legend>${radio('pers', PERS.map(p => [p.id, p.n, p.d + '<br>' + p.t.map(t => TONES[t]).join('、')]), 150)}</fieldset>
+  <details id="more" ${db.more ?? vet() ? 'open' : ''}><summary>想設定更多？<small>年齡、星座、職業、婚姻、孩子</small></summary><div class="rest">
   <fieldset><legend><label for="age">年齡</label> <output id="ageO">${+d.age}</output> 歲</legend><input type="range" id="age" name="age" min="25" max="40" value="${+d.age}"><p class="hint">年紀越長，智慧與財力越高，體能稍低。33 歲後會遇到專屬劇情。</p></fieldset>
   <fieldset><legend>星座 <small>影響與對方的契合度</small></legend>${radio('sign', SIGNS.map(s => [s[0], s[0], s[1] + '・' + s[2] + '象']), 156)}</fieldset>
-  <fieldset><legend>個性 <small>選擇「本色」語氣的選項時，好感會加成</small></legend>${radio('pers', PERS.map(p => [p.id, p.n, p.d + '。本色：' + p.t.map(t => TONES[t]).join('、')]), 210)}</fieldset>
-  <fieldset><legend>職業 <small>取自國際職業標準分類 ISCO-08，涵蓋全部十大類</small></legend>${radio('job', JOBS.map((j, i) => [i, j.n, j.g + '・' + j.code + '<br>月收入 +' + j.pay + '，' + Object.entries(j.st).map(([k, v]) => STATS[k] + (v > 0 ? '+' : '−') + Math.abs(v)).join(' ')]), 200)}</fieldset>
+  <fieldset><legend>職業 <small>影響收入與能力</small></legend>${radio('job', JOBS.map((j, i) => [i, j.n, '月收入 +' + j.pay + '，' + Object.entries(j.st).map(([k, v]) => STATS[k] + (v > 0 ? '+' : '−') + Math.abs(v)).join(' ')]), 200)}</fieldset>
   <div class="two"><fieldset><legend>婚姻狀態</legend>${radio('mar', [['single', '未婚', '從零開始'], ['married', '已婚', '修復，或是離開'], ['divorced', '離婚', '帶著經驗再出發']], 120)}</fieldset>
   <fieldset><legend>孩子</legend>${radio('kid', [['0', '沒有小孩'], ['1', '有小孩', '開啟親子劇情']], 120)}<div id="kn" hidden style="margin-top:8px"><input type="text" name="kidName" id="kidName" maxlength="6" placeholder="孩子的小名（預設：小澄）" aria-label="孩子的小名" value="${esc(d.kidName)}"></div></fieldset></div>
-  <fieldset id="sp" hidden><legend>你的另一半 <small>故事開始時，你們的婚姻已經有點冷了</small></legend><div class="opts pick" id="spL" style="--w:130px"></div></fieldset>
-  <div class="go"><span class="hint" id="sum"></span><button class="btn">開始第一個月</button></div></form></section>`);
+  <fieldset id="sp" hidden><legend>你的另一半 <small>故事開始時，你們的婚姻已經有點冷了</small></legend><div class="opts pick" id="spL" style="--w:130px"></div></fieldset></div></details>
+  <div class="go"><span class="hint" id="sum"></span><button class="btn">開始</button></div></form></section>`);
   const f = $('#f'), val = () => Object.fromEntries(new FormData(f));
   const sync = () => {
     const v = val(); $('#ageO').textContent = v.age; $('#kn').hidden = v.kid !== '1'; $('#sp').hidden = v.mar !== 'married';
@@ -89,12 +100,34 @@ function create() {
     db.draft = n; save();
   };
   f.oninput = sync; sync();
-  $('#back').onclick = title;
+  $('#back').onclick = title; $('#more').ontoggle = e => { db.more = e.target.open; save(); };
   f.onsubmit = e => {
     e.preventDefault(); const v = val();
-    S = db.s = E.newGame({ name: v.name.trim() || (v.g === 'f' ? '若晴' : '柏言'), g: v.g, age: +v.age, sign: v.sign, pers: v.pers, job: +v.job, mar: v.mar, kid: v.kid === '1', kidName: (v.kidName || '').trim() || '小澄', spouse: v.mar === 'married' ? v.spouse : undefined });
+    S = db.s = E.newGame({ name: v.name.trim() || (v.g === 'f' ? '若晴' : '柏言'), g: v.g, age: +v.age, sign: v.sign, pers: v.pers, job: +v.job, mar: v.mar, kid: v.kid === '1', kidName: (v.kidName || '').trim() || '小澄', spouse: v.mar === 'married' ? v.spouse : undefined }); if (!vet()) S.guide = 1; // 第一次玩：從相遇開始，功能一個月一個月打開
     save(); hub();
   };
+}
+
+// ── 第一次玩的第一個月 ──：先說目標，選一個地方，直接去見人
+let first = null; // 等一下會遇見的人，先開始載入
+function opening() {
+  Sound.stop(); Sound.music('daily'); const w = S.wedId, P = w ? [['home', '在家', '好好吃一頓飯'], ['city', '街上走走', '像剛認識的時候'], ['travel', '出一趟遠門', '只有你們兩個人']] : [['social', '朋友的聚會', '有酒，有不認識的人'], ['city', '街上走走', '書店、咖啡館、巷子'], ['travel', '出一趟遠門', '一個人的旅行']];
+  if (!w && !CHARS.some(c => c.id === first && c.g !== S.cfg.g)) { const L = CHARS.filter(c => c.g !== S.cfg.g); first = L[Math.floor(Math.random() * L.length)].id; }
+  Live.warm(w || first); new Image().src = `assets/still/${w || first}.webp`;
+  screen(`<section class="first"><div class="bg" style='${bg('city')}'></div><div class="veil"></div><div class="copy">
+  <h1>${w ? `十八個月後，<br>${E.char(w).call}還會在你身邊嗎？` : '十八個月內，<br>和一個人走到最後。'}</h1><p>${w ? '你們的婚姻，最近有點冷。' : ''}每個月，選一個地方去。你說的每一句話，都會改變對方對你的感覺。</p>
+  <h2>${w ? `第一個月，想和${E.char(w).call}去哪裡？` : '第一個月，你想去哪裡？'}</h2><div class="go3">${P.map(([a, n, d]) => { const x = ACTS.find(q => q.id === a); return `<button data-a="${a}" ${(x.cost || 0) > S.st.mo ? 'disabled' : ''}><i style='${bg(x.bg, 1)}'></i><span><b>${n}</b><small>${d}</small></span></button>`; }).join('')}</div>
+  <p class="hint">進度會自動存檔，隨時可以關掉再回來。</p></div></section>`);
+  app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => go(b.dataset.a, w || null));
+}
+// 第一次玩：第二個月只有「去哪裡」和「身邊的人」，第三個月出現能力與職涯，第四個月全部打開
+const early = n => !!S.guide && S.m < n;
+function lesson(live) {
+  if (!S.guide || S.gm === S.m) return; S.gm = S.m;
+  const c = live[0] && E.char(live[0]).call;
+  if (S.m === 2) tell(c ? `選一個地方，約${c}見面。常常見面，感情才會往前走。` : '再出去走走，就會遇見人。');
+  if (S.m === 3) tell('你去的地方，會慢慢改變你。能力越高，能說的話、能走的路就越多。');
+  if (S.m === 4) tell('太久沒見，感情會變淡；同時愛兩個人，總有一天要面對。存夠了錢，也別忘了自己的心願。');
 }
 
 // ── 每月行動 ──
@@ -104,33 +137,32 @@ const actName = a => ACTS.find(x => x.id === a).n;
 const stageName = (s, id) => { const r = s.rel[id]; return r.over ? OVER[r.over] : r.quiet ? r.stage === 5 ? '冷靜期' : '保持距離' : r.ld ? '遠距離' : r.stage === 3 && r.live ? '同居' : r.stage === 1 ? `曖昧・${E.BEAT[r.b || 0]}` : E.STAGE[r.stage]; };
 const mood = r => r.over ? 'sad' : r.aff >= 60 ? 'smile' : 'calm'; // 列表上的神情
 function hub() {
-  save(); Sound.stop(); Sound.music('daily');
+  save(); if (early(2)) return opening(); Sound.stop(); Sound.music('daily');
   if (S.m > E.MONTHS) return ending({ ...E.finale(S), final: 1 });
   const T = C.tick(S); save();
   if (T.visit) return doorbell(T.visit, T.msgs);
-  if (T.msgs.length) tell(`${T.msgs.map(id => E.char(id).call).join('、')}傳了訊息給你 ✉️`); const heard = news; news = [];
+  if (T.msgs.length) tell(`${T.msgs.map(id => E.char(id).call).join('、')}傳了訊息給你 ✉️`); lesson(E.open(S)); const heard = news; news = [];
   const ids = Object.keys(S.rel).sort((a, b) => !!S.rel[a].over - !!S.rel[b].over), live = E.open(S);
-  if (!db.tip && S.m === 1) { heard.unshift('每個月選一件事做，可以自己去，也可以約一個人。去的地方會改變你的能力；工作做得久了，會有新的機會找上你。', '見過兩次面，就能傳訊息。每個人心裡都有一個夢想，你怎麼陪他們走，會決定夢想有沒有實現。', '十八個月很短。太久沒見，感情會變淡；同時愛兩個人，總有一天要面對。'); }
-  if (S.m > 1) db.tip = 1;
+  if (S.m > 3) db.tip = 1;
   const base = E.month(S), sc = ['mountain', 'home', 'park', 'park', 'cafe', 'rain', 'sunset', 'sunset', 'city', 'book', 'city', 'restaurant'][base - 1];
   screen(`<section class="hub"><div class="bg" style='${bg(sc)}'></div><div class="shade"></div>
   <header class="top"><div class="hd"><div><h1>第 ${S.m} 個月</h1><p class="me">${base} 月，${esc(S.cfg.name)}，${S.cfg.age} 歲${L5.title(S)}</p></div>${live.some(id => C.can(S, id)) ? `<button class="btn line" id="inbox">✉️ 訊息${C.unread(S) ? `<i class="un">${C.unread(S)}</i>` : ''}</button>` : ''}</div>
-  <div class="stats">${Object.entries(STATS).map(([k, n]) => `<button data-k="${k}" aria-label="${n} ${S.st[k]}，看說明">${n}${L5.perk(S, k) ? '<u title="已發揮作用">✦</u>' : ''}<b>${S.st[k]}</b><span class="bar"><i style="width:${S.st[k]}%"></i></span></button>`).join('')}</div></header>
+  ${early(3) ? '' : `<div class="stats">${Object.entries(STATS).map(([k, n]) => `<button data-k="${k}" aria-label="${n} ${S.st[k]}，看說明">${n}${L5.perk(S, k) ? '<u title="已發揮作用">✦</u>' : ''}<b>${S.st[k]}</b><span class="bar"><i style="width:${S.st[k]}%"></i></span></button>`).join('')}</div>`}</header>
   ${heard.length ? `<div class="news" role="status">${heard.map(t => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
   ${today(live)}
-  <div class="cols"><section><h2>這個月，想怎麼過？</h2><div class="acts">${ACTS.map(a => `<button class="act" data-a="${a.id}" ${(a.cost || 0) > S.st.mo ? 'disabled' : ''}><i style='${bg(a.bg, 1)}'></i><span><b>${a.n}</b><small>${(a.cost || 0) > S.st.mo ? '財力不足，需要 ' + a.cost : a.d}</small><em>${gains(a.id)}</em>${meets(a.id)}</span></button>`).join('')}</div></section>
+  <div class="cols"><section><h2>這個月，想怎麼過？</h2><div class="acts">${ACTS.map(a => `<button class="act" data-a="${a.id}" ${(a.cost || 0) > S.st.mo ? 'disabled' : ''}><i style='${bg(a.bg, 1)}'></i><span><b>${a.n}</b><small>${(a.cost || 0) > S.st.mo ? '財力不足，需要 ' + a.cost : a.d}</small>${early(3) ? '' : `<em>${gains(a.id)}</em>`}${meets(a.id)}</span></button>`).join('')}</div></section>
   <section><h2>身邊的人</h2><div class="people">${ids.length ? ids.map(id => { const c = E.char(id), r = S.rel[id]; const d = C.dated(S, id); return `<div class="pw"><button class="person ${r.over ? 'over' : ''}" data-p="${id}"><img src="${img(id, mood(S.rel[id]))}" alt=""><span><b>${c.name}</b><em>${stageName(S, id)}</em>${r.over ? `<br><small>${c.job}</small>` : hearts(r)}</span></button>${r.over ? '' : r.quiet ? `<div class="tell"><button data-q="${id}" ${r.mt === S.m ? 'disabled' : ''}>${r.stage === 5 ? '提出和談' : '重新聯絡'}</button><small>${r.mt === S.m ? '這個月試過了，讓彼此喘口氣' : `已經安靜了，再 ${Math.max(1, r.quiet + 3 - S.m)} 個月就會結束`}</small></div>` : C.can(S, id) ? `<div class="tell"><button data-t="${id}">傳訊息${S.chat?.[id]?.un ? `<i class="un">${S.chat[id].un}</i>` : ''}</button><small>${d ? `這個月約好了${d.act ? '：' + actName(d.act) : '見面'}` : S.chat?.[id]?.un ? `「${esc(S.chat[id].L.at(-1)[1])}」` : ''}</small></div>` : '<div class="tell"><small>再見一次面，就能傳訊息</small></div>'}</div>`; }).join('') : '<p class="empty">還沒有遇見誰。出門走走吧，除了待在家，每個地方都可能遇見新的人。</p>'}</div></section></div>
-  <footer><button class="btn line" id="stop" ${S.m < 6 && !S.wedId ? 'disabled title="第 6 個月後開放"' : ''}>讓故事停在這裡</button><button class="btn line" id="alb">回憶相簿</button><button class="btn line" id="cdx">圖鑑</button><button class="btn line" id="snd">聲音</button><button class="btn line" id="home">回標題</button></footer></section>`);
+  <footer>${early(4) ? '' : `<button class="btn line" id="stop" ${S.m < 6 && !S.wedId ? 'disabled title="第 6 個月後開放"' : ''}>讓故事停在這裡</button><button class="btn line" id="alb">回憶相簿</button><button class="btn line" id="cdx">圖鑑</button>`}<button class="btn line" id="snd">聲音</button><button class="btn line" id="home">回標題</button></footer></section>`);
   app.querySelectorAll('[data-k]').forEach(b => b.onclick = () => able(b.dataset.k));
   app.querySelectorAll('[data-d]').forEach(b => b.onclick = () => dream(b.dataset.d));
-  if ($('#rise')) $('#rise').onclick = rise; if ($('#more')) $('#more').onclick = spare; $('#wish').onclick = wishes;
+  if ($('#rise')) $('#rise').onclick = rise; if ($('#more')) $('#more').onclick = spare; if ($('#wish')) $('#wish').onclick = wishes;
   live.slice(0, 3).forEach(Live.warm);
   app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => plan(b.dataset.a));
   app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => profile(b.dataset.p));
   app.querySelectorAll('[data-q]').forEach(b => b.onclick = () => again2(b.dataset.q));
   app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => chat(b.dataset.t)); if ($('#inbox')) $('#inbox').onclick = inbox;
   if (T.msgs.length) { Sound.ping(); }
-  $('#snd').onclick = soundBox; $('#home').onclick = title; $('#cdx').onclick = () => codex(hub); $('#alb').onclick = () => album(hub);
+  $('#snd').onclick = soundBox; $('#home').onclick = title; if (early(4)) return; $('#cdx').onclick = () => codex(hub); $('#alb').onclick = () => album(hub);
   $('#stop').onclick = () => { modal('<div class="in"><h2>就停在這裡？</h2><p>會依照現在的感情狀態，寫下最後的結局。</p><div class="row"><button class="btn" id="yes">寫下結局</button><button class="btn line" data-close>再走一段</button></div></div>'); $('#yes').onclick = () => ending({ ...E.finale(S), final: 1 }); };
 }
 // ── 這個月可以往前的事 ──（都不會用掉這個月）
@@ -139,14 +171,14 @@ function today(live) {
   const card = (attr, pic, k, t, d) => `<button class="ev" ${attr}>${pic}<span><small>${k}</small><b>${t}</b><em>${d}</em></span></button>`, icon = b => `<i style='${bg(b, 1)}'></i>`;
   const L = live.map(id => [id, E.chapter(S, id)]).filter(x => x[1]), g = L5.goal(S), out = [];
   for (const [id, p] of L) { const c = E.char(id), n = chap(p); out.push(card(`data-d="${id}"`, `<img src="${img(id, 'calm')}" alt="">`, `主線・第${NUM[n]}章「${E.dreamOf(id).name}」`, n === 1 ? `${c.call}有件事想讓你知道` : n === 3 ? `${c.call}的夢想，遇到了難關` : `${c.call}在等一個結果`, '不會用掉這個月')); }
-  if (g?.ok) out.push(card('id="rise"', icon('office'), '職涯', S.lv ? '你走得比自己以為的還遠' : '有兩個機會，同時找上你', '不會用掉這個月'));
-  if (L5.spare(S)) out.push(card('id="more"', icon('gym'), '體能', '還有力氣，多做一件自己的事', '每三個月一次'));
+  if (g?.ok && !early(3)) out.push(card('id="rise"', icon('office'), '職涯', S.lv ? '你走得比自己以為的還遠' : '有兩個機會，同時找上你', '不會用掉這個月'));
+  if (L5.spare(S) && !early(4)) out.push(card('id="more"', icon('gym'), '體能', '還有力氣，多做一件自己的事', '每三個月一次'));
   const main = live.filter(id => !S.rel[id].dream && !L.some(x => x[0] === id)).sort((a, b) => S.rel[b].stage - S.rel[a].stage || S.rel[b].aff - S.rel[a].aff)[0], W = WISHES.filter(w => L5.can(S, w)).length;
   const bar = (n, a, b) => `<span class="${a >= b ? 'ok' : ''}">${n} ${Math.min(a, b)}／${b}</span>`;
-  return `<section class="today" aria-label="目標">${out.length ? `<div class="evs">${out.join('')}</div>` : ''}<ul class="goals">
+  return `<section class="today" aria-label="目標">${out.length ? `<div class="evs">${out.join('')}</div>` : ''}${early(3) ? '' : `<ul class="goals">
     ${g && !g.ok ? `<li><b>職涯</b><span>${S.lv ? '下一個里程碑' : '第一個機會'}：${bar('經歷', g.now, g.xp)}　${bar(STATS[g.k], S.st[g.k], g.st)}</span></li>` : !g ? `<li><b>職涯</b><span>你成了${L5.title(S)}</span></li>` : ''}
     ${main ? `<li><b>主線</b><span>「${E.dreamOf(main).name}」${E.fill(S, E.ahead(S, main), main).replace(/[他她]/, E.char(main).call)}</span></li>` : ''}
-    <li><b>心願</b><span>${S.own ? `完成了 ${Object.keys(S.own).length} 個` : '存夠了錢，就去做一直想做的事'}</span><button id="wish">心願清單${W ? `<i class="un">${W}</i>` : ''}</button></li></ul></section>`;
+    ${early(4) ? '' : `<li><b>心願</b><span>${S.own ? `完成了 ${Object.keys(S.own).length} 個` : '存夠了錢，就去做一直想做的事'}</span><button id="wish">心願清單${W ? `<i class="un">${W}</i>` : ''}</button></li>`}</ul>`}</section>`;
 }
 function able(k) { const q = PERKS[k], on = L5.perk(S, k); modal(`<div class="in"><h2>${STATS[k]} ${S.st[k]}</h2><p>${q.t}</p><p class="${on ? 'got' : 'hint'}">${on ? '✦ 已發揮作用' : `到 ${q.at} 以後`}：${q.p}</p><div class="row"><button class="btn" data-close>知道了</button></div></div>`); }
 async function dream(id) {
@@ -195,7 +227,7 @@ function plan(act) {
   const full = L.filter(k => k !== S.wedId).length >= E.MAX_MET;
   const alone = act === 'home' ? '獨處，好好休息' : full ? '生活已經很滿，不會再認識新的人' : '也許會遇見新的人';
   if (!L.length) return go(act, null);
-  modal(`<div class="in"><h2>${a.n}，和誰一起？</h2><div class="people">${L.map(id => `<button class="person" data-w="${id}"><img src="${img(id, mood(S.rel[id]))}" alt=""><span><b>${E.char(id).name}</b><em>${stageName(S, id)}</em><br><small>${C.dated(S, id) ? '這個月約好了要見面' : S.m - S.rel[id].last > 1 && S.rel[id].stage > 1 ? '好一陣子沒見了' : '約' + E.char(id).call + '見面'}</small></span></button>`).join('')}</div><div class="row"><button class="btn" data-w="">自己去</button><button class="btn line" data-close>取消</button></div><p class="hint">和人一起：${gains(act)}。自己去：${alone}${act === 'home' || full ? `，${gains(act, true)}` : ''}。</p></div>`);
+  modal(`<div class="in"><h2>${a.n}，和誰一起？</h2><div class="people">${L.map(id => `<button class="person" data-w="${id}"><img src="${img(id, mood(S.rel[id]))}" alt=""><span><b>${E.char(id).name}</b><em>${stageName(S, id)}</em><br><small>${C.dated(S, id) ? '這個月約好了要見面' : S.m - S.rel[id].last > 1 && S.rel[id].stage > 1 ? '好一陣子沒見了' : '約' + E.char(id).call + '見面'}</small></span></button>`).join('')}</div><div class="row"><button class="btn ${early(3) ? 'line' : ''}" data-w="">自己去</button><button class="btn line" data-close>取消</button></div><p class="hint" ${early(3) ? 'hidden' : ''}>和人一起：${gains(act)}。自己去：${alone}${act === 'home' || full ? `，${gains(act, true)}` : ''}。</p></div>`);
   dlg.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { dlg.close(); go(act, b.dataset.w || null); });
 }
 // 主線走到哪裡、夢想有多大的把握
@@ -316,7 +348,7 @@ function stage(who, bgName, title, shot = 'head', song = 'sweet') {
     return { x: w / 2, y: h * z.y, d: Math.min(h * .135, w * .25) * z.k };
   });
   const adv = () => vn?.next?.();
-  $('#say').onclick = adv;
+  vn.root.onclick = e => { if (!e.composedPath().some(n => n.matches?.('button,form,.choices'))) adv(); }; // 點畫面任何地方都能繼續
   $('#auto').onclick = e => { auto = !auto; e.target.setAttribute('aria-pressed', auto); if (auto) adv(); };
   $('#skip').onclick = e => { skip = !skip; e.target.setAttribute('aria-pressed', skip); adv(); };
   $('#snd').onclick = soundBox; if (past) $('#quit').onclick = past.quit;
@@ -337,9 +369,10 @@ async function say(raw, who) {
   const pace = v ? Math.max(24, Math.min(200, v.dur * 1000 / txt.length * .92)) : by === 'n' ? 42 : 26, hush = () => { if (me.lines.length === mine) me.face?.talk(false); }; // 有語音時，字幕配合語速
   v?.end.then(hush);
   if (!skip) for (let i = 1, t0 = performance.now(); i <= txt.length && !full; i = Math.max(i + 1, Math.ceil((performance.now() - t0) / pace))) { p.textContent = txt.slice(0, i); await wait(pace); if (vn !== me) return new Promise(() => {}); }
+  const tip = !past && (db.taps || 0) < 4; nx.className = 'next' + (tip ? ' tip' : ''); nx.textContent = tip ? '點一下畫面，繼續' : '';
   p.textContent = txt; nx.hidden = false; if (by === 'n' && !v) setTimeout(hush, full || skip ? 0 : 260); // 嘴型比字幕晚一點停
   await new Promise(r => { me.next = r; if (skip) setTimeout(r, 60); else if (auto) (v ? v.end.then(() => wait(700)) : wait(900 + txt.length * 75)).then(() => auto && me.next === r && r()); });
-  Sound.stop();
+  Sound.stop(); if (tip && !skip && !auto) db.taps = (db.taps || 0) + 1;
   if (vn !== me) return new Promise(() => {});
   me.next = null;
 }
@@ -347,7 +380,8 @@ function ask(opts, who, p) {
   const box = $('#ch'), mine = E.pers(S).t;
   skip = false; $('#skip').setAttribute('aria-pressed', false);
   box.innerHTML = opts.map((o, i) => [Math.random(), o, i]).sort((x, y) => x[0] - y[0]).map(([, o, i]) => { const need = o[5]?.need, no = need && S.st[need[0]] < need[1], risky = !no && o[0] === E.char(who).hates && L5.perk(S, 'wi'); return `<button data-i="${i}" ${no ? 'disabled' : ''}><i class="${o[5]?.skill ? 'sk' : mine.includes(o[0]) ? 'mine' : ''}">${o[5]?.skill ? STATS[o[5].skill] : TONES[o[0]]}</i><span>${esc(E.fill(S, o[1], who))}${no ? `（需要${STATS[need[0]]} ${need[1]}）` : ''}${risky ? '<em>可能踩雷</em>' : ''}</span></button>`; }).join('') + `<button class="mouth" type="button"><i>自己說</i><span>用自己的話回答${E.char(who).g === 'f' ? '她' : '他'}</span></button><form class="own" hidden><label for="mine">說出口，就收不回來了</label><div><input type="text" id="mine" maxlength="60" autocomplete="off" enterkeyhint="send" placeholder="對${E.char(who).call}說……"><button class="btn" disabled>說出口</button></div><p class="hint" role="status"></p><button class="back" type="button">看其他選項</button></form>`;
-  const f = box.querySelector('form'), inp = f.querySelector('input'), go = f.querySelector('.btn'), hint = f.querySelector('.hint'); noIme(inp); vn.asking = true; box.scrollTop = 0;
+  const nx = $('#say .next'); if ((db.taps || 0) < 6) { nx.className = 'next tip pickone'; nx.textContent = '選一句你想說的話'; } else nx.hidden = true;
+  const f = box.querySelector('form'), inp = f.querySelector('input'), go = f.querySelector('.btn'), hint = f.querySelector('.hint'); noIme(inp); vn.asking = true; box.scrollTop = 0; box.classList.add('fresh'); setTimeout(() => box.classList.remove('fresh'), 450); // 連點畫面時，不會誤選剛出現的選項
   const mouth = box.querySelector('.mouth'); const own = on => { box.querySelectorAll('[data-i], .mouth').forEach(b => b.hidden = on); f.hidden = !on; }; mouth.onclick = () => { own(true); inp.focus(); }; f.querySelector('.back').onclick = () => own(false);
   inp.oninput = () => { go.disabled = !C.clean(inp.value); hint.textContent = ''; };
   return new Promise(r => {
@@ -406,7 +440,7 @@ async function closer(id) {
 }
 
 async function go(act, who) {
-  const ev = E.pick(S, act, who, Math.random, db.plots), a = ACTS.find(x => x.id === act);
+  const ev = E.pick(S, act, who, Math.random, db.plots), a = ACTS.find(x => x.id === act), quiet = early(2); if (quiet && first && ev.plot?.s === 'meet') ev.who = first;
   const gain = sum(E.doAct(S, act, !!ev.solo)), trip = who && !ev.friend && ![36, 43, 44].includes(ev.plot?.id) && C.going(S, who, act);
   let end = null;
   if (trip) { stage(who, a.bg, '約好的那一天', 'body', a.bg === 'home' ? 'daily' : 'sweet'); vn.face?.set('smile'); await say(trip, who); } // 約好要做的事，真的去做
@@ -430,7 +464,7 @@ async function go(act, who) {
       tell('你們結婚了。接下來是婚後的日子。'); end = null;
     } else if (!end) await closer(id);
   }
-  vn = null; tell(gain ? `${a.n}：${gain}` : `${a.n}：能力都沒有變化`);
+  vn = null; if (!quiet) tell(gain ? `${a.n}：${gain}` : `${a.n}：能力都沒有變化`);
   const mo = E.endMonth(S); mo.notes.forEach(tell); save();
   end = end || mo.end;
   end ? ending(end) : hub();

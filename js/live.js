@@ -245,5 +245,5 @@ const Live = (() => {
     const all = o.actors; await scene(o.bg); if (cur !== c) return; last = performance.now();
     await Promise.all(all.map(a => person(a.id))); if (cur !== c) return; c.cast = all; loop();
   }
-  return { EX, Actor, show, warm: id => script(id).catch(() => {}), ok: init, get fit() { return fit; }, get cur() { return cur; }, people };
+  return { EX, Actor, show, warm: id => script(id).catch(() => {}), ok: init, bright: n => (SCENE[n] || SCENE.cafe).e / SCENE.cafe.e, get fit() { return fit; }, get cur() { return cur; }, people };
 })();

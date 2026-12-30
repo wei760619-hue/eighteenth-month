@@ -19,6 +19,8 @@ img{max-width:100%;display:block}
 .live{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .55s ease-out}.live.on{opacity:1}
 .stage.flat,.flat{display:flex;justify-content:center;align-items:end}.flat img{height:88%;width:auto;max-width:none;-webkit-mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
 .flat img.talk{animation:nod 1.7s ease-in-out infinite;transform-origin:50% 90%}@keyframes nod{0%,100%{transform:none}30%{transform:translateY(4px) rotate(.35deg)}65%{transform:translateY(1px) rotate(-.3deg)}}
+/* 會動的人物載入前的靜態圖 */
+.still{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;opacity:0;transition:opacity .35s;-webkit-mask:linear-gradient(#000 86%,transparent);mask:linear-gradient(#000 86%,transparent)}.still.in{opacity:1}.still.out{opacity:0;transition-duration:.45s}
 @keyframes fade{from{opacity:0}}
 
 /* 標題 */
@@ -28,7 +30,7 @@ img{max-width:100%;display:block}
 .title .veil{position:absolute;inset:0;background:linear-gradient(90deg,#140a0df2 12%,#140a0d8c 42%,transparent 64%),linear-gradient(0deg,#140a0d,transparent 34%)}
 .title .copy{position:absolute;left:max(6vw,20px);bottom:max(11vh,30px);max-width:410px;display:grid;gap:22px}
 .title h1{white-space:nowrap;font-size:clamp(46px,6vw,82px);font-weight:600;line-height:1.1}
-.title .copy p{color:#e2d3c9}
+.title .copy p{color:#e2d3c9}.title .copy .hook{font:600 clamp(20px,2.2vw,25px)/1.5 var(--serif);color:var(--ivory);text-wrap:balance}.title .copy .tag{font-size:14px;text-wrap:balance;margin-top:-14px}
 .title .row{display:flex;flex-wrap:wrap;gap:12px}
 @media(max-width:900px){
 .title .veil{background:linear-gradient(0deg,#140a0d 30%,#140a0dc7 44%,transparent 68%)}.title .copy{right:20px}}
@@ -50,6 +52,17 @@ legend small,.hint{font:400 14px/1.6 "Noto Sans TC",sans-serif;color:var(--soft)
 input[type=text]{width:100%;height:50px;padding:0 2px;border:0;border-bottom:1px solid var(--gold);border-radius:0;background:none;font-size:19px}input::placeholder{color:#97827c}
 input[type=range]{width:100%;height:44px;accent-color:var(--gold)}
 .make .go{position:sticky;bottom:0;background:var(--night);padding:16px 0;border-top:1px solid var(--line);display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+
+details summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font:600 18px/1.4 var(--serif);color:var(--gold);list-style:none;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 2px}summary::-webkit-details-marker{display:none}
+summary small{font:400 14px/1.5 "Noto Sans TC",sans-serif;color:var(--soft)}summary::after{content:'';margin-left:auto;width:9px;height:9px;border:solid var(--gold);border-width:0 1px 1px 0;transform:rotate(45deg) translate(-3px,-3px)}details[open] summary::after{transform:rotate(225deg)}
+@media(max-width:560px){.make .go{flex-wrap:nowrap;padding:12px 0}.make .go .hint{font-size:13px;line-height:1.5}.make .go .btn{flex:none}.make header{padding:16px}.make form{padding-top:24px;gap:30px}}
+.rest{display:grid;gap:38px;padding-top:28px}
+
+/* 第一次玩的第一個月 */
+.first{position:relative;min-height:100%;display:grid;align-items:center;overflow:hidden}.first .veil{position:absolute;inset:0;background:#140a0dc9}
+.first .copy{position:relative;display:grid;gap:18px;width:min(760px,100%);margin:auto;padding:32px 20px}.first h1{font-size:clamp(30px,5vw,46px);line-height:1.4}.first p{color:#e2d3c9}.first h2{font-size:20px;margin-top:14px}
+.go3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.go3 button{display:grid;background:#28161bf0;border-radius:2px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line);transition:background .2s}.go3 button:hover:not(:disabled){background:var(--wine)}.go3 button:disabled{opacity:.45}.go3 i{height:120px;background-size:cover;background-position:center}.go3 span{padding:12px 16px 14px;display:block}.go3 b{font:600 19px/1.4 var(--serif);display:block}.go3 small{font-size:14px;color:#dccbc2}
+@media(max-width:560px){.go3{grid-template-columns:minmax(0,1fr)}.go3 button{grid-template-columns:104px 1fr;align-items:center}.go3 i{height:100%;min-height:78px}}
 
 /* 每月行動 */
 .hub{position:relative;min-height:100%;display:flex;flex-direction:column}
@@ -94,11 +107,13 @@ input[type=range]{width:100%;height:44px;accent-color:var(--gold)}
 .say p{font-size:19px;line-height:1.85;max-width:43em;text-shadow:0 1px 8px #140a0d}.say.nar p{color:#dccbc2}
 .say .next{position:absolute;right:0;bottom:6px;width:22px;height:1px;background:var(--gold);transform-origin:right;animation:nx 1.6s ease-in-out infinite}
 @keyframes nx{50%{transform:scaleX(.35)}}
+.say .next.tip{width:auto;height:auto;background:none;bottom:0;color:var(--gold);font-size:15px;line-height:1.6;animation:tip 1.6s ease-in-out infinite}.say .next.pickone::after{display:none!important}.say .next.tip::after{content:'';display:inline-block;margin-left:8px;border:5px solid transparent;border-top-color:currentColor;transform:translateY(3px)}@keyframes tip{50%{opacity:.45}}
+.vn{cursor:pointer}.choices.fresh{pointer-events:none}
 .choices{position:absolute;left:50%;transform:translateX(-50%);bottom:182px;width:min(860px,100% - 32px);display:grid;gap:8px}
 .choices button{display:flex;align-items:center;gap:18px;min-height:56px;padding:10px 22px;background:#1d0f13e6;border-radius:2px;box-shadow:inset 0 0 0 1px var(--line);line-height:1.5;transition:background .2s,color .2s;animation:up .4s backwards}
 .choices button:nth-child(2){animation-delay:.07s}.choices button:nth-child(3){animation-delay:.14s}.choices button:nth-child(4){animation-delay:.21s}
-.choices button:hover:not(:disabled),.choices button:focus-visible{background:var(--ivory);color:var(--night)}.choices button:disabled{opacity:.5}
-.choices i{flex:none;width:2.2em;font:600 15px/1.4 var(--serif);color:var(--gold)}.choices button:hover:not(:disabled) i,.choices button:focus-visible i{color:var(--wine)}.choices i.mine{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
+.choices button:focus-visible{background:var(--ivory);color:var(--night)}@media(hover:hover){.choices button:hover:not(:disabled){background:var(--ivory);color:var(--night)}.choices button:hover:not(:disabled) i{color:var(--wine)}}.choices button:disabled{opacity:.5}
+.choices i{flex:none;width:2.2em;font:600 15px/1.4 var(--serif);color:var(--gold)}.choices button:focus-visible i{color:var(--wine)}.choices i.mine{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
 @keyframes up{from{opacity:0;transform:translateY(10px)}}
 .delta{position:absolute;left:50%;top:78px;transform:translateX(-50%);display:flex;gap:20px;white-space:nowrap;pointer-events:none;padding:8px 22px;background:#140a0dc9;border-radius:2px;font:600 17px/1.5 var(--serif);animation:float 2.2s forwards}
 .delta span{color:#f0a3b3}.delta .t{color:var(--gold)}.delta .neg{color:var(--bad)}.delta .own{color:var(--ivory);border:0;padding:0;background:none;box-shadow:none;animation:none}
