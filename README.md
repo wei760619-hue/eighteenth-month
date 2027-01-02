@@ -21,7 +21,7 @@
 
 ## 離線玩（電腦）
 
-1. 到 [Releases](https://github.com/wei760619-hue/eighteenth-month/releases/latest) 下載 `eighteenth-month-v….zip`
+1. [下載離線版](https://github.com/wei760619-hue/eighteenth-month/archive/refs/heads/main.zip)（約 130 MB）
 2. 把整個壓縮檔解壓縮
 3. 用 Chrome、Edge、Safari 或 Firefox 打開資料夾裡的 `index.html`
 
